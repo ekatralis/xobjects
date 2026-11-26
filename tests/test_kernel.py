@@ -55,6 +55,38 @@ double my_mul(const int n, const double* x1,
         assert restored.kernels.my_mul(n=len(a1), x1=a1, x2=a2) == 285.0
 
 
+def test_kernel_cpu_arg_conversion():
+    ctx = xo.ContextCpu()
+    src_code = r"""
+double scaled_sum(const int64_t n, const double* x, const double scale) {
+    double y = 0;
+    for (int64_t ii = 0; ii < n; ii++) y += x[ii];
+    return scale * y;
+}
+"""
+    kernel_descriptions = {
+        "scaled_sum": xo.Kernel(
+            args=[
+                xo.Arg(xo.Int64, name="n"),
+                xo.Arg(xo.Float64, pointer=True, const=True, name="x"),
+                xo.Arg(xo.Float64, name="scale"),
+            ],
+            ret=xo.Arg(xo.Float64),
+        )
+    }
+    ctx.add_kernels(sources=[src_code], kernels=kernel_descriptions)
+    x = np.arange(4.0)
+
+    # Python and numpy numbers, a float for an integer argument
+    for n, scale in [(4, 2), (np.int32(4), np.float32(2.0)), (4.0, 2.0)]:
+        assert ctx.kernels.scaled_sum(n=n, x=x, scale=scale) == 12.0
+
+    # A view with an offset, and an array of the wrong dtype (rejected by cffi)
+    assert ctx.kernels.scaled_sum(n=2, x=x[2:], scale=1) == 5.0
+    with pytest.raises(TypeError):
+        ctx.kernels.scaled_sum(n=4, x=np.arange(4), scale=1)
+
+
 @for_all_test_contexts
 def test_kernel_pointer_none_maps_to_null(test_context):
     src_code = """

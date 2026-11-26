@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Sequence, Tuple
 import weakref
+from functools import cached_property, partial
 
 from .general import _print
 from .settings import settings
@@ -995,6 +996,32 @@ class KernelCpu:
                     f"Invalid value {value} for argument {arg.name} of kernel {self.description.pyname}"
                 )
 
+    @cached_property
+    def _arg_converters(self):
+        return [(arg.name, self._arg_converter(arg)) for arg in self.description.args]
+
+    def _arg_converter(self, arg):
+        """Function converting a value of `arg` for the compiled function. Integers,
+        floats and C-contiguous numpy arrays of the argument's dtype take a fast path
+        (Python numbers are converted by cffi much faster than numpy scalars); any
+        other value goes through `to_function_arg`."""
+        dtype = getattr(arg.atype, "_dtype", None)
+        if dtype is None or dtype.kind not in "iuf":
+            return partial(self.to_function_arg, arg)
+        if not arg.pointer:
+            return float if dtype.kind == "f" else int
+        ffi, ctype = self.ffi_interface, arg.atype._c_type + "*"
+
+        def convert(value):
+            if type(value) is np.ndarray and value.dtype == dtype:
+                try:
+                    return ffi.from_buffer(ctype, value)
+                except ValueError:  # not C-contiguous
+                    pass
+            return self.to_function_arg(arg, value)
+
+        return convert
+
     def from_function_arg(self, arg, value):
         return value
 
@@ -1008,10 +1035,7 @@ class KernelCpu:
                 f"Kernel {self.description.pyname} is not compiled yet."
             )
         assert len(kwargs.keys()) == self.num_args
-        arg_list = []
-        for arg in self.description.args:
-            vv = kwargs[arg.name]
-            arg_list.append(self.to_function_arg(arg, vv))
+        arg_list = [convert(kwargs[name]) for name, convert in self._arg_converters]
 
         if self.context.openmp_enabled:
             if isinstance(self.context.omp_num_threads, int):
