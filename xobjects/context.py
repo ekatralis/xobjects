@@ -229,12 +229,15 @@ class XContext(ABC):
         return buf
 
     def __getstate__(self):
-        state = self.__dict__
+        # Buffers and compiled kernels are not pickled (kernels are recompiled when needed)
+        state = self.__dict__.copy()
+        state["_kernels"] = {}
         del state["_buffers"]
         return state
 
     def __setstate__(self, state):
         self.__dict__.update(state)
+        self._kernels = KernelDict(self._kernels)
         self._buffers = weakref.WeakSet()
 
     @property

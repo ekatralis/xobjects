@@ -55,6 +55,19 @@ double my_mul(const int n, const double* x1,
         assert restored.kernels.my_mul(n=len(a1), x1=a1, x2=a2) == 285.0
 
 
+
+@for_all_test_contexts
+def test_pickle_context(test_context):
+    # Pickling must leave the context intact, also when done repeatedly
+    # (e.g. simulation checkpoints)
+    test_context.zeros(3)
+    for _ in range(2):
+        restored = pickle.loads(pickle.dumps(test_context))
+    buf = test_context.new_buffer()
+    assert buf in test_context.buffers
+    assert not restored.kernels
+    assert type(restored.zeros(3)) is type(test_context.zeros(3))
+
 def test_kernel_cpu_arg_conversion():
     ctx = xo.ContextCpu()
     src_code = r"""

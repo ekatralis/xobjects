@@ -11,7 +11,6 @@ import sysconfig
 import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Sequence, Tuple
-import weakref
 from functools import cached_property, partial
 
 from .general import _print
@@ -97,7 +96,6 @@ def kernel_compilation_help_message():
 
 from .context import (
     Kernel,
-    KernelDict,
     ModuleNotAvailable,
     SourceType,
     XBuffer,
@@ -818,17 +816,6 @@ class ContextCpu(XContext):
     @property
     def openmp_enabled(self):
         return self.omp_num_threads != 0
-
-    def __getstate__(self):
-        state = self.__dict__.copy()
-        state["_kernels"] = {}
-        del state["_buffers"]
-        return state
-
-    def __setstate__(self, state):
-        self.__dict__.update(state)
-        self._kernels = KernelDict(self._kernels)
-        self._buffers = weakref.WeakSet()
 
 
 class BufferByteArray(XBuffer):
