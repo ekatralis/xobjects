@@ -229,6 +229,14 @@ class ContextCpu(XContext):
         self.omp_num_threads = omp_num_threads
         self.allow_prebuilt_kernels = True
 
+    def __getstate__(self):
+        # The OpenMP functions come from a compiled kernel module, which is not pickled
+        # either; they are set again when kernels are added to the restored context
+        state = super().__getstate__()
+        state.pop("omp_set_num_threads", None)
+        state.pop("omp_get_max_threads", None)
+        return state
+
     def __str__(self):
         if not self.openmp_enabled:
             return super().__str__()
