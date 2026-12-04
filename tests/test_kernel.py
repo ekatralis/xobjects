@@ -15,9 +15,10 @@ import xobjects as xo
 from xobjects.test_helpers import for_all_test_contexts, requires_context
 
 
+@pytest.mark.parametrize("omp_num_threads", [0, 2])
 @pytest.mark.parametrize("pickle_context", [False, True])
-def test_kernel_cpu(pickle_context):
-    ctx = xo.ContextCpu()
+def test_kernel_cpu(pickle_context, omp_num_threads):
+    ctx = xo.ContextCpu(omp_num_threads=omp_num_threads)
     src_code = r"""
 double my_mul(const int n, const double* x1,
             const double* x2) {
